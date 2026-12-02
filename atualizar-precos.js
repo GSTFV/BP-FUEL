@@ -18,7 +18,7 @@ async function bpAtualizar(){
   return{sheets,rows};
  }
  // 1) links da semana mais recente
- const html=await (await fetch('/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas')).text();
+ let html='';for(const p of ['arquivos-precos','precos']){const rr=await fetch('/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/'+p+'/levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas');if(rr.ok){html=await rr.text();if(/resumo_semanal_lpc/i.test(html))break;}}
  const hrefs=[...new DOMParser().parseFromString(html,'text/html').querySelectorAll('a[href]')].map(a=>a.getAttribute('href'));
  const uRes=hrefs.find(h=>/resumo_semanal_lpc.*\.xlsx$/i.test(h)),uRev=hrefs.find(h=>/revendas_lpc.*\.xlsx$/i.test(h));
  if(!uRes)throw new Error('Não achei a planilha resumo_semanal_lpc');
