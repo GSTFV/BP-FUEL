@@ -157,6 +157,23 @@ details>summary::after{content:"";margin-left:auto;width:10px;height:10px;border
 details[open]>summary::after{transform:rotate(-135deg)}
 details[open]>.grid{animation:rise .4s var(--ease) both}
 footer{color:#6f8299;font-size:12.5px;padding:26px 0 40px;text-align:center}
+.camb{display:inline-flex;align-items:center;gap:8px;padding:0 16px;border:1px dashed rgba(184,240,0,.55);background:rgba(184,240,0,.08);color:var(--lime);border-radius:999px}
+.camb svg{width:18px;height:18px}
+.camb:hover{background:rgba(184,240,0,.15)}
+.gauge{margin-top:14px;border:1px solid rgba(30,200,232,.3);background:rgba(30,200,232,.05);border-radius:18px;padding:14px;display:grid;gap:12px;animation:rise .45s var(--ease) both}
+.gauge .ghead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.gauge .ask{display:flex;gap:10px;align-items:center;font-weight:700;font-size:15px}
+.gauge .ask i{flex:none;width:26px;height:26px;border-radius:8px;background:var(--grad);color:#04101f;font-style:normal;display:grid;place-items:center;font-size:13px}
+.stage{position:relative;border-radius:14px;overflow:hidden;background:#000;touch-action:manipulation}
+.stage canvas{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;cursor:crosshair}
+.gres{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;align-items:center}
+.gres b{font-size:40px;font-weight:800;letter-spacing:-.03em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.meter{height:12px;border-radius:12px;background:rgba(255,255,255,.08);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:12px;background:var(--grad);transition:width .5s var(--ease)}
+.gres p{grid-column:1/-1;margin:0;color:var(--mute);font-size:14px}
+input[type=range]{min-height:auto;padding:0;height:28px;background:none;border:0;accent-color:#b8f000}
+.gbtns{display:flex;flex-wrap:wrap;gap:8px}
+.ghost{padding:0 16px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink)}
 @media(max-width:640px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center;padding-top:18px}.hero p{margin-inline:auto}.halo{width:112px;height:112px}.halo img{height:104px}
 .carsel{grid-template-columns:1fr 1fr}.carsel .wide{grid-column:1/-1}.carsum{padding:12px;gap:8px}.carsum .stat{padding:8px 10px}.carsum .stat b{font-size:18px}
 .trip{grid-template-columns:1fr}.go{width:100%}.verdict{grid-template-columns:1fr}.total{text-align:left}
@@ -293,7 +310,8 @@ html.sh-on,html.sh-on body{overflow:hidden}
 <div class="step"><span class="n">3</span>Seu plano</div>
 <div class="routes" id="routes"></div>
 <p class="lbl" id="lvlLbl">Quanto tem no tanque agora?</p>
-<div class="lvl"><div class="chips" id="levels"></div><label id="lcur" style="display:flex;gap:8px;align-items:center">de<select id="cur"><option value="g">gasolina</option><option value="e">etanol</option></select></label></div>
+<div class="lvl"><div class="chips" id="levels"></div><button class="camb" id="camBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ler pela foto do painel</button><input id="camIn" type="file" accept="image/*" capture="environment" hidden><label id="lcur" style="display:flex;gap:8px;align-items:center">de<select id="cur"><option value="g">gasolina</option><option value="e">etanol</option></select></label></div>
+<div id="gauge" class="gauge" hidden></div>
 <div class="verdict">
 <div><div class="big" id="vTitle">Trace uma rota</div><p class="why" id="vWhy">O BP FUEL mostra qual combustível compensa, onde parar e quanto colocar.</p></div>
 <div class="total"><span id="vTotLbl">Você paga nos postos</span><b id="vTotal">—</b><span id="vSave"></span></div>
@@ -530,7 +548,8 @@ function render(){
  renderCar();
  const ev=S.type==='ev';
  $('#lvlLbl').textContent=ev?'Quanto tem de bateria agora?':'Quanto tem no tanque agora?';
- $('#levels').innerHTML=LEVELS.map(([t,v])=>`<button type="button" data-v="${v}" aria-pressed="${S.level===v}">${t}</button>`).join('');
+ $('#levels').innerHTML=LEVELS.map(([t,v])=>`<button type="button" data-v="${v}" aria-pressed="${S.level===v}">${t}</button>`).join('')+(LEVELS.some(l=>l[1]===S.level)?'':`<button type="button" data-v="${S.level}" aria-pressed="true">Foto: ${num(S.level*100)}%</button>`);
+ $('#camBtn').hidden=S.type==='ev';
  $('#routes').innerHTML=routes.map((r,i)=>`<button type="button" data-r="${i}" aria-pressed="${i===sel}">${i===0?'Mais rápida':'Opção '+(i+1)}: ${num(r.km)} km, ${fmtT(r.min)}</button>`).join('');
  if(!routes.length){drawMap();return}
  const rt=routes[sel],t=$('#vTitle');
@@ -875,6 +894,66 @@ $('#gps').addEventListener('click',()=>{
 $('#routes').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;sel=+b.dataset.r;render();busy(true);
  await Promise.all([cidP,anpP]).catch(()=>{});await useLocal(routes[sel]);
  busy(false);render()});
+// ---------- nível pela foto do painel ----------
+const G={mode:'needle',pts:[],frac:null,cv:null,img:null};
+const GSTEPS={needle:['Toque no centro do ponteiro (onde ele gira)','Toque no E ou no 0 (tanque vazio)','Toque no F ou no 1 (tanque cheio)','Toque na ponta do ponteiro'],
+ bars:['Toque no começo das barrinhas (lado vazio)','Toque no fim das barrinhas (lado cheio)','Toque onde termina a última barrinha acesa']};
+const GLBL={needle:['C','E','F','P'],bars:['E','F','P']};
+function gaugeUI(){
+ const box=$('#gauge'),n=G.pts.length,steps=GSTEPS[G.mode],done=n>=steps.length;
+ box.innerHTML=`<div class="ghead"><div class="routes" id="gmode"><button type="button" data-m="needle" aria-pressed="${G.mode==='needle'}">Ponteiro</button><button type="button" data-m="bars" aria-pressed="${G.mode==='bars'}">Barrinhas</button></div><button class="ghost" id="gclose" type="button">Fechar</button></div>
+ <div class="ask"><i>${done?'✓':n+1}</i><span>${done?'Pronto! Confira o resultado e ajuste se precisar.':steps[n]}</span></div>
+ <div class="stage" id="gstage"></div>
+ ${done?`<div class="gres"><b id="gpct">${num(G.frac*100)}%</b><div class="meter"><i style="width:${G.frac*100}%"></i></div><p id="gtxt">${gtext()}</p></div>
+ <label>Ajuste fino<input id="grange" type="range" min="0" max="100" value="${Math.round(G.frac*100)}"></label>`:''}
+ <div class="gbtns">${done?'<button class="save" id="guse" type="button">Usar esse nível</button>':''}<button class="ghost" id="gundo" type="button" ${n?'':'disabled'}>Desfazer ponto</button><button class="ghost" id="gnew" type="button">Outra foto</button></div>
+ <p class="note" style="margin:0">A foto fica só no seu celular. Dica: tire de frente, sem reflexo, com o painel ligado.</p>`;
+ $('#gstage').appendChild(G.cv);gdraw();
+}
+function gtext(){const L=G.frac*S.tank,k=S.type==='flex'&&S.cur==='e'?S.ke:S.kg;return `Cerca de ${num(L)} L de ${S.tank} L no tanque, dá uns ${num(L*k)} km.`}
+function gdraw(){
+ const c=G.cv,x=c.getContext('2d'),u=c.width/(c.getBoundingClientRect().width||c.width);x.drawImage(G.img,0,0,c.width,c.height);
+ const P=G.pts,lb=GLBL[G.mode];x.lineWidth=3*u;x.strokeStyle='rgba(30,200,232,.95)';
+ if(G.mode==='needle'&&P.length>1){for(let i=1;i<P.length;i++){x.setLineDash(i===3?[]:[8*u,6*u]);x.beginPath();x.moveTo(P[0].x,P[0].y);x.lineTo(P[i].x,P[i].y);x.stroke()}x.setLineDash([])}
+ if(G.mode==='bars'&&P.length>1){x.beginPath();x.moveTo(P[0].x,P[0].y);x.lineTo(P[1].x,P[1].y);x.stroke()}
+ P.forEach((p,i)=>{x.beginPath();x.arc(p.x,p.y,11*u,0,7);x.fillStyle=lb[i]==='P'?'#b8f000':lb[i]==='C'?'#ffffff':'#1ec8e8';x.fill();x.lineWidth=3*u;x.strokeStyle='#04101f';x.stroke();
+  x.font=`800 ${13*u}px Plus Jakarta Sans,sans-serif`;x.fillStyle='#04101f';x.textAlign='center';x.textBaseline='middle';x.fillText(lb[i],p.x,p.y+.5)});
+}
+function gcompute(){
+ const P=G.pts,T=Math.PI*2,nm=a=>((a%T)+T)%T;
+ if(G.mode==='bars'){const[s,e,p]=P,dx=e.x-s.x,dy=e.y-s.y,L2=dx*dx+dy*dy||1;return Math.max(0,Math.min(1,((p.x-s.x)*dx+(p.y-s.y)*dy)/L2))}
+ const[c,e,f,p]=P,an=q=>Math.atan2(q.y-c.y,q.x-c.x),aE=an(e),aF=an(f),aP=an(p);
+ const plus=nm(aF-aE),tp=nm(aP-aE);
+ const A={sweep:plus,t:tp,has:tp<=plus},B={sweep:T-plus,t:nm(aE-aP),has:tp>=plus};
+ const short=plus<=Math.PI?A:B,long=short===A?B:A;
+ const d=(u,v)=>{const z=nm(u-v);return Math.min(z,T-z)},near=Math.min(d(aP,aE),d(aP,aF))<0.35;
+ const arc=short.has||near?short:long;
+ let sweep=arc.sweep,t=arc.t;if(t>sweep)t=d(aP,aE)<d(aP,aF)?0:sweep;
+ return Math.max(0,Math.min(1,t/sweep));
+}
+$('#camBtn').addEventListener('click',()=>{const i=$('#camIn');i.value='';i.click()});
+$('#camIn').addEventListener('change',async e=>{
+ const f=e.target.files&&e.target.files[0];if(!f)return;
+ try{const url=URL.createObjectURL(f);const img=new Image();img.src=url;await img.decode();
+  const sc=Math.min(1,1400/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement('canvas');
+  cv.width=Math.round(img.naturalWidth*sc);cv.height=Math.round(img.naturalHeight*sc);
+  G.img=img;G.cv=cv;G.pts=[];G.frac=null;
+  cv.addEventListener('click',ev=>{const n=GSTEPS[G.mode].length;if(G.pts.length>=n)return;const r=cv.getBoundingClientRect();
+   G.pts.push({x:(ev.clientX-r.left)*cv.width/r.width,y:(ev.clientY-r.top)*cv.height/r.height});
+   if(G.pts.length===n)G.frac=gcompute();gaugeUI();if(G.pts.length===n)$('#gauge').scrollIntoView({behavior:'smooth',block:'end'})});
+  $('#gauge').hidden=false;gaugeUI();$('#gauge').scrollIntoView({behavior:'smooth',block:'start'});
+ }catch(err){stt.textContent='Não consegui abrir a foto. Tente outra.'}
+});
+$('#gauge').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.m){G.mode=b.dataset.m;G.pts=[];G.frac=null;gaugeUI()}
+ else if(b.id==='gclose'){$('#gauge').hidden=true}
+ else if(b.id==='gundo'){G.pts.pop();G.frac=null;gaugeUI()}
+ else if(b.id==='gnew'){const i=$('#camIn');i.value='';i.click()}
+ else if(b.id==='guse'){S.level=Math.round(G.frac*100)/100;save();$('#gauge').hidden=true;render();stt.textContent=`Nível do tanque pela foto: ${num(S.level*100)}%.`}
+});
+$('#gauge').addEventListener('input',e=>{if(e.target.id!=='grange')return;G.frac=+e.target.value/100;$('#gpct').textContent=num(G.frac*100)+'%';$('#gauge .meter i').style.width=G.frac*100+'%';$('#gtxt').textContent=gtext()});
+
 $('#levels').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.level=+b.dataset.v;save();render()});
 $('#stops').addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b)openEdit(b.dataset.edit)});
 for(const k of['type','cur','res','budget'])$('#'+k).addEventListener('change',e=>{S[k]=k==='type'||k==='cur'?e.target.value:+e.target.value;if(k==='type')S.manual=true;save();render()});
