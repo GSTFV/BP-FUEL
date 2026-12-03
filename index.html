@@ -178,7 +178,7 @@ input[type=range]{min-height:auto;padding:0;height:28px;background:none;border:0
 .goldstar .ring{position:absolute;left:-30px;top:-30px;width:60px;height:60px;border-radius:50%;background:radial-gradient(circle,rgba(255,206,64,.55),rgba(255,170,0,0) 70%);animation:goldpulse 1.8s ease-out infinite}
 .goldstar svg{position:absolute;left:-22px;top:-22px;width:44px;height:44px;filter:drop-shadow(0 0 8px rgba(255,196,40,.95)) drop-shadow(0 4px 6px rgba(0,0,0,.5));animation:starfloat 2.6s ease-in-out infinite}
 .goldstar .tag{position:absolute;left:0;bottom:26px;transform:translateX(-50%);white-space:nowrap;text-align:center;padding:6px 12px 7px;border-radius:12px;background:linear-gradient(135deg,#ffe48a,#ffbf1f 55%,#f59e0b);color:#3a2500;font:800 12px "Plus Jakarta Sans",sans-serif;line-height:1.2;box-shadow:0 10px 24px -6px rgba(255,170,0,.75),inset 0 1px 0 rgba(255,255,255,.6);animation:drop .7s var(--ease) .3s both}
-.goldstar .tag small{display:block;font-size:11px;font-weight:700;opacity:.8}
+.goldstar .tag small{display:block;font-size:15px;font-weight:800;opacity:1;letter-spacing:-.01em}
 .goldstar .tag::after{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;margin-left:-5px;background:#ffbf1f;transform:rotate(45deg);border-radius:2px;z-index:-1}
 @keyframes goldpulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.9);opacity:0}}
 @keyframes starin{from{transform:scale(0) rotate(-180deg);opacity:0}}
@@ -190,6 +190,22 @@ input[type=range]{min-height:auto;padding:0;height:28px;background:none;border:0
 .cheap p{margin:2px 0 0;color:var(--mute);font-size:13.5px}
 .cheap .pr{text-align:right;white-space:nowrap}.cheap .pr b{display:block;font-size:24px;font-weight:800;color:#ffd166}
 .cheap button{grid-column:1/-1;justify-self:start}
+.goldstar.e .tag{background:linear-gradient(135deg,#f2ff9a,#c6f23a 50%,#7fd000);color:#1f3300;box-shadow:0 10px 24px -6px rgba(166,238,42,.7),inset 0 1px 0 rgba(255,255,255,.6)}
+.goldstar.e .tag::after{background:#b4ea2a}
+.goldstar.alt .tag{bottom:auto;top:26px}
+.goldstar.alt .tag::after{bottom:auto;top:-5px}
+.cheaps{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:16px}
+.cheaps .cheap{margin-top:0}
+.cheap.e{background:linear-gradient(135deg,rgba(166,238,42,.16),rgba(120,200,0,.05));border-color:rgba(166,238,42,.5);box-shadow:0 0 34px -12px rgba(166,238,42,.6)}
+.cheap.e small,.cheap.e .pr b{color:#c6f23a}
+.goldstar.silver svg{width:30px;height:30px;left:-15px;top:-15px;filter:drop-shadow(0 0 6px rgba(220,230,245,.8)) drop-shadow(0 3px 5px rgba(0,0,0,.5))}
+.goldstar.silver .tag{bottom:19px;background:linear-gradient(135deg,#f4f7fb,#c9d2de);color:#1d2633;font-size:11px;box-shadow:0 8px 18px -6px rgba(0,0,0,.6)}
+.goldstar.silver .tag::after{background:#d6dde7}
+.cheap2{grid-column:1/-1;display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;margin-top:6px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:13.5px;color:var(--mute)}
+.cheap2 b{color:var(--ink)}.cheap2 .v{color:#e3e8ef;font-size:17px;white-space:nowrap}
+.cheap button+button{margin-left:14px}
+.cheap .gbt{grid-column:1/-1}
+.gold.e{background:linear-gradient(135deg,#f2ff9a,#a6ee2a);color:#1f3300}
 .gold{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:linear-gradient(135deg,#ffe48a,#ffbf1f);color:#3a2500;font-size:11px;font-weight:800;vertical-align:2px}
 @media(max-width:640px){.cheap{grid-template-columns:auto minmax(0,1fr)}.cheap .pr{grid-column:2;text-align:left}}
 @media(max-width:640px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center;padding-top:18px}.hero p{margin-inline:auto}.halo{width:112px;height:112px}.halo img{height:104px}
@@ -598,7 +614,7 @@ function render(){
   if(refOnly)w+='<div class="warn">Ainda não há preço informado nos postos desta rota: o plano usa o preço de referência. Toque num posto para informar o preço da bomba.</div>';
   if(S.budget>0&&plan.spent>S.budget)w+=`<div class="warn">O plano passa ${brl(plan.spent-S.budget)} do que você quer gastar. Saia com mais combustível ou diminua a folga.</div>`;
   $('#stopsTitle').textContent='Onde parar e quanto colocar';
-  stopsHTML=plan.out.map((o,i)=>`<li class="stop" style="--i:${i}"><div class="km">${num(o.s.km)}<small>km</small></div><div><h3>${esc(o.s.name)}${window.__cheap&&String(o.s.id).replace('~v','')===String(window.__cheap.s.id)?'<span class="gold">★ mais barato</span>':''}</h3>${navL(o.s)}<p>Chega com ~${num(o.arrive)} km de autonomia; saindo, roda ~${num(o.leave)} km. ${esc(o.p.src)}.</p><button class="link" data-edit="${o.s.id}">Informar preço</button></div><div class="buy"><b class="${o.f}">${num(o.lit)} L de ${FN[o.f]}</b><span>${brl(o.p.v)}/l · ${brl(o.cost)}</span></div></li>`).join('');
+  stopsHTML=plan.out.map((o,i)=>`<li class="stop" style="--i:${i}"><div class="km">${num(o.s.km)}<small>km</small></div><div><h3>${esc(o.s.name)}${(window.__cheapL||[]).filter(c=>String(o.s.id).replace('~v','')===String(c.s.id)).map(c=>'<span class="gold '+c.f+'">★ '+lowName(c.f).toLowerCase()+'</span>').join('')}</h3>${navL(o.s)}<p>Chega com ~${num(o.arrive)} km de autonomia; saindo, roda ~${num(o.leave)} km. ${esc(o.p.src)}.</p><button class="link" data-edit="${o.s.id}">Informar preço</button></div><div class="buy"><b class="${o.f}">${num(o.lit)} L de ${FN[o.f]}</b><span>${brl(o.p.v)}/l · ${brl(o.cost)}</span></div></li>`).join('');
  }
  $('#vWarn').innerHTML=w;
  $('#stops').innerHTML=stopsHTML+`<li class="stop end" style="--i:${plan.out.length}"><div class="km">${num(rt.km*(RT()?2:1))}<small>km</small></div><div><h3>${esc(RT()?A.name+": volta completa":B.name+": chegada")}</h3><p>Chega com ~${num(plan.end)} km de folga.</p></div><div class="buy"><span>${fmtT(rt.min*(RT()?2:1))}</span></div></li>`;
@@ -653,21 +669,24 @@ map.on('zoomend moveend',declutter);
 const zcls=()=>map.getContainer().classList.toggle('zfar',map.getZoom()<10);map.on('zoomend',zcls);zcls();
 
 // ---------- posto mais barato da rota ----------
+const STAR2='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#e3e8ef" stroke="#5b6573" stroke-width=".8" stroke-linejoin="round" d="M12 1.8l3.1 6.4 7 .9-5.1 4.9 1.3 7-6.3-3.4-6.3 3.4 1.3-7L1.9 9.1l7-.9z"/></svg>';
 const STAR='<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#ffc928"/><stop offset="1" stop-color="#e08a00"/></linearGradient></defs><path fill="url(#gs)" stroke="#7a4a00" stroke-width=".8" stroke-linejoin="round" d="M12 1.8l3.1 6.4 7 .9-5.1 4.9 1.3 7-6.3-3.4-6.3 3.4 1.3-7L1.9 9.1l7-.9z"/></svg>';
+const exactP=p=>p&&!p.ref&&/neste posto|Informado por você/.test(p.src||'');
+// mais barato de cada combustível, só com preço do próprio posto
 function cheapest(){
- if(S.type==='ev'||!routes.length||!stations.length)return null;
- const D=routes[sel].km;let bestI=null;
+ if(S.type==='ev'||!routes.length||!stations.length)return [];
+ const D=routes[sel].km,fs=S.type==='flex'?['g','e']:[mono()],low={};
  for(const st of stations){if(String(st.id).includes('~v')||st.km>D+1)continue;
-  const b=best(st),p=price(st,b.f);if(p.ref||!/neste posto|Informado por você/.test(p.src||''))continue;
-  if(!bestI||b.ck<bestI.ck-1e-9)bestI={s:st,f:b.f,p,ck:b.ck}}
- return bestI;
+  for(const f of fs){const p=price(st,f);if(!exactP(p))continue;if(!low[f]||p.v<low[f].p.v-1e-9||(Math.abs(p.v-low[f].p.v)<1e-9&&st.km<low[f].s.km))low[f]={s:st,f,p,ck:p.v/kpl(f)}}}
+ return fs.map(f=>low[f]).filter(Boolean);
 }
+const lowName=f=>f==='g'?'Gasolina mais barata':f==='e'?'Etanol mais barato':'Diesel mais barato';
 function renderCheap(){
- const c=cheapest(),box=$('#cheap');window.__cheap=c;
- if(!c){box.innerHTML='';return}
- box.innerHTML=`<div class="cheap">${STAR}<div><small>Posto mais barato da rota</small><b>${esc(c.s.name)}</b><p>km ${num(c.s.km)}${c.s.city?' · '+esc(c.s.city):''} · ${esc(c.p.src)}</p></div><div class="pr"><b>${brl(c.p.v)}</b><span class="note" style="margin:0">${FN[c.f]}</span></div><button class="link" id="cheapGo" type="button">Ver no mapa</button></div>`;
+ const list=cheapest(),box=$('#cheap');window.__cheapL=list;
+ if(!list.length){box.innerHTML='';return}
+ box.innerHTML=`<div class="cheaps">${list.map((c,i)=>`<div class="cheap ${c.f}">${STAR}<div><small>${lowName(c.f)} da rota</small><b>${esc(c.s.name)}</b><p>km ${num(c.s.km)}${c.s.city?' · '+esc(c.s.city):''} · ${esc(c.p.src)}</p></div><div class="pr"><b>${brl(c.p.v)}</b></div><div class="gbt"><button class="link" data-go="${i}" type="button">Ver no mapa</button></div></div>`).join('')}</div>`;
 }
-$('#cheap').addEventListener('click',e=>{if(e.target.id!=='cheapGo'||!window.__cheap)return;const s=window.__cheap.s;$('#map').scrollIntoView({behavior:'smooth',block:'center'});map.flyTo([s.lat,s.lon],13,{duration:1.2})});
+$('#cheap').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;const c=(window.__cheapL||[])[+b.dataset.go];if(!c)return;const s=c.s;$('#map').scrollIntoView({behavior:'smooth',block:'center'});map.flyTo([s.lat,s.lon],14,{duration:1.2})});
 
 function drawMap(){
  layer.clearLayers();if(!routes.length){labelLayer.clearLayers();return}
@@ -688,8 +707,7 @@ function drawMap(){
  L.marker(rt.pts[0],{icon:L.divIcon({className:'',html:'<div class="pulse a"></div>',iconSize:[0,0]})}).bindTooltip('Saída: '+A.name).addTo(layer);
  L.marker(rt.pts[rt.pts.length-1],{icon:L.divIcon({className:'',html:'<div class="pulse b"></div>',iconSize:[0,0]})}).bindTooltip('Chegada: '+B.name).addTo(layer);
  drawLabels(rt);
- const ch=window.__cheap;
- if(ch)L.marker([ch.s.lat,ch.s.lon],{icon:L.divIcon({className:'',html:`<div class="goldstar"><span class="ring"></span>${STAR}<span class="tag">Mais barato da rota<small>${capW(FN[ch.f])} ${brl(ch.p.v)}</small></span></div>`,iconSize:[0,0]}),zIndexOffset:5000}).bindTooltip('<b>'+esc(ch.s.name)+'</b><br>Mais barato da rota',{direction:'top',offset:[0,-70]}).on('click',()=>openEdit(ch.s.id)).addTo(layer);
+ (window.__cheapL||[]).forEach((c,i)=>L.marker([c.s.lat,c.s.lon],{icon:L.divIcon({className:'',html:`<div class="goldstar ${c.f}${i?' alt':''}"><span class="ring"></span>${STAR}<span class="tag">${lowName(c.f)}<small>${brl(c.p.v)}</small></span></div>`,iconSize:[0,0]}),zIndexOffset:5000-i}).bindTooltip('<b>'+esc(c.s.name)+'</b><br>'+lowName(c.f)+' da rota: '+brl(c.p.v),{direction:'top',offset:[0,-70]}).on('click',()=>openEdit(c.s.id)).addTo(layer));
 }
 
 function openEdit(id){id=String(id).replace('~v','');if(S.type==='ev')return;editing=id;renderEdit();$('#edit').scrollIntoView({behavior:'smooth',block:'center'})}
