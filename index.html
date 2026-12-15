@@ -1210,11 +1210,12 @@ $('#tabNear').addEventListener('click',()=>showTab('near'));
 // ---------- aviso para ativar a localização ----------
 async function geoState(){try{return(await navigator.permissions.query({name:'geolocation'})).state}catch(e){return'unknown'}}
 async function geoBanner(){
- const b=$('#geoBan');if(!navigator.geolocation){b.hidden=true;return}
- const st=await geoState();if(st==='granted'){b.hidden=true;return}
- b.hidden=false;b.classList.toggle('bad',st==='denied');
- $('#geoTxt').textContent=st==='denied'?geoErr({code:1}):'Ative a localização para o app achar sua cidade e os postos perto de você.';
- $('#geoBtn').textContent=st==='denied'?'Tentar de novo':'Ativar localização';
+ const b=$('#geoBan');b.hidden=true;if(!navigator.geolocation)return;
+ const st=await geoState();
+ const show=(e)=>{b.hidden=false;b.classList.add('bad');$('#geoTxt').textContent=geoErr(e);$('#geoBtn').textContent='Tentar de novo'};
+ if(st==='denied'){show({code:1});return}
+ // só avisa se a localização falhar de verdade
+ try{await usePos(await window.bpGetPos())}catch(e){show(e)}
 }
 async function usePos(p){
  $('#geoBan').hidden=true;
