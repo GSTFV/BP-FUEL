@@ -1104,24 +1104,44 @@ $('#carsum').addEventListener('click',e=>{if(e.target.id!=='adjBtn')return;$('#m
 $('#back').addEventListener('click',()=>applySpec(S.spec));
 // ---------- localização (com mensagens claras) ----------
 const geoErr=e=>{
+ const ua=navigator.userAgent,c=(e&&e.code)||3,cod=' (código '+c+')';
+ const ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),andr=/Android/i.test(ua);
+ const inst=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
  if(!window.isSecureContext)return 'A localização só funciona no endereço seguro (https).';
- if(/Instagram|FBAN|FBAV|WhatsApp|Line\//i.test(navigator.userAgent))return 'O navegador de dentro do Instagram/WhatsApp bloqueia a localização. Abra o BP FUEL no Chrome ou no Safari.';
- if(e&&e.code===1)return /iPhone|iPad/i.test(navigator.userAgent)?'A localização está bloqueada. No iPhone: Ajustes › Privacidade › Serviços de Localização › Safari › "Durante o Uso". Depois toque de novo.':'A localização está bloqueada pro BP FUEL. Toque no cadeado ao lado do endereço › Permissões › Localização › Permitir. Depois toque de novo.';
- if(e&&e.code===2)return 'O celular não achou sua posição. Ligue a Localização (GPS) nas configurações rápidas e tente de novo.';
- return 'Demorou pra achar sua posição. Tente de novo ou digite a cidade.';
+ if(/Instagram|FBAN|FBAV|WhatsApp|Line\//i.test(ua))return 'O navegador de dentro do Instagram/WhatsApp bloqueia a localização. Abra o BP FUEL no Chrome ou no Safari.';
+ if(c===1){
+  if(ios)return 'A localização está bloqueada. No iPhone: Ajustes › Privacidade e Segurança › Serviços de Localização › '+(/CriOS/.test(ua)?'Chrome':'Sites do Safari')+' › "Durante o Uso". Depois feche e abra o app.'+cod;
+  if(andr&&inst)return 'A localização está bloqueada. Segure o dedo no ícone do BP FUEL › Informações do app › Permissões › Localização › Permitir. Depois feche e abra o app.'+cod;
+  if(andr)return 'A localização está bloqueada. Toque no ícone ao lado do endereço › Permissões › Localização › Permitir. Se já estiver permitida, libere também pro Chrome nas configurações do celular.'+cod;
+  return 'A localização está bloqueada. Clique no ícone ao lado do endereço e permita a Localização. No Windows, veja também Configurações › Privacidade › Localização.'+cod;
+ }
+ if(c===2)return (andr||ios?'O celular não achou sua posição. Ligue a Localização (GPS) e tente de novo, ou digite a cidade.':'O computador não achou sua posição. Digite a cidade.')+cod;
+ return 'Demorou pra achar sua posição. Vá pra perto de uma janela e tente de novo, ou digite a cidade.'+cod;
 };
+// erro grande demais para dizer que é o local exato
+const geoRuim=p=>p.coords.accuracy>3000;
+window.bpGeoRuim=geoRuim;
 window.bpGeoErr=geoErr;
 window.bpNearCity=(a,b)=>nearCity(a,b);
-window.bpGetPos=()=>new Promise((ok,no)=>{
- if(!navigator.geolocation)return no({code:2});
- navigator.geolocation.getCurrentPosition(ok,e=>{if(e&&e.code===1)return no(e);
-  navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:true,timeout:20000,maximumAge:0})},
- {enableHighAccuracy:false,timeout:12000,maximumAge:300000});
-});
+// pede a posição rápida e a do GPS juntas e fica com a mais precisa; pedidos simultâneos dividem a mesma busca
+let geoVoo=null;
+window.bpGetPos=()=>geoVoo||(geoVoo=new Promise((ok,no)=>{
+ const g=navigator.geolocation;if(!g)return no({code:2});
+ let best=null,fim=false,falhas=0,erro=null,w=null,t=null;
+ const sai=f=>{if(fim)return;fim=true;clearTimeout(t);if(w!=null)g.clearWatch(w);f()};
+ const veio=p=>{if(fim)return;if(!best||p.coords.accuracy<best.coords.accuracy)best=p;
+  if(best.coords.accuracy<=100)return sai(()=>ok(best));
+  if(!t)t=setTimeout(()=>sai(()=>ok(best)),geoRuim(best)?10000:4000)};
+ const falhou=e=>{if(fim)return;if(e.code===1)return sai(()=>no(e));falhas++;if(!erro||e.code===2)erro=e;if(falhas>=2&&!best)sai(()=>no(erro))};
+ let caiu=false;
+ w=g.watchPosition(veio,e=>{if(e.code!==1&&caiu)return;caiu=true;falhou(e)},{enableHighAccuracy:true,timeout:25000,maximumAge:0});
+ if(fim)g.clearWatch(w);
+ g.getCurrentPosition(veio,falhou,{enableHighAccuracy:false,timeout:15000,maximumAge:60000});
+}).finally(()=>{geoVoo=null}));
 
 // ---------- postos perto de mim ----------
 let NM=null,nLay=null;const NEAR={lat:null,lon:null,label:'',r:10,f:'g',list:[],gps:false};
-try{Object.assign(NEAR,JSON.parse(localStorage.getItem('bp_near')||'{}'),{list:[]})}catch(e){}
+try{Object.assign(NEAR,JSON.parse(localStorage.getItem('bp_near')||'{}'),{list:[]});if(NEAR.gps){NEAR.lat=NEAR.lon=null;NEAR.gps=false}}catch(e){}
 const nSave=()=>{try{localStorage.setItem('bp_near',JSON.stringify({lat:NEAR.lat,lon:NEAR.lon,label:NEAR.label,r:NEAR.r,f:NEAR.f,gps:NEAR.gps}))}catch(e){}};
 const nst=t=>{$('#nStatus').textContent=t};
 const kmT=d=>d<1?Math.round(d*1000)+' m':d.toFixed(d<10?1:0).replace('.',',')+' km';
@@ -1184,10 +1204,10 @@ function renderNear(){
  NM.fitBounds(L.latLng(NEAR.lat,NEAR.lon).toBounds(NEAR.r*2000),{padding:[10,10]});
 }
 async function nearByGps(){
- const b=$('#nGps');b.disabled=true;nst('Pegando sua localização…');
- try{const p=await window.bpGetPos();NEAR.lat=p.coords.latitude;NEAR.lon=p.coords.longitude;NEAR.gps=true;
-  const c=await nearCity(NEAR.lat,NEAR.lon);NEAR.label=c?'você ('+c.n+', '+c.u+')':'você';nSave();await loadNear()}
- catch(e){nst(geoErr(e))}
+ const b=$('#nGps');b.disabled=true;NEAR.pick=false;nst('Pegando sua localização…');
+ try{const p=await window.bpGetPos();if(NEAR.pick)return;NEAR.lat=p.coords.latitude;NEAR.lon=p.coords.longitude;NEAR.gps=true;
+  const c=await nearCity(NEAR.lat,NEAR.lon);NEAR.ap=geoRuim(p);NEAR.label=c?'você ('+c.n+', '+c.u+')':'você';nSave();await loadNear();if(!NEAR.ap)$('#geoBan').hidden=true}
+ catch(e){if(NEAR.pick)return;geoAviso(geoErr(e));nst('Sem a sua localização, digite a cidade acima.')}
  finally{b.disabled=false}
 }
 $('#nGps').addEventListener('click',nearByGps);
@@ -1195,7 +1215,7 @@ $('#nForm').addEventListener('submit',async e=>{e.preventDefault();const q=$('#n
  const parts=q.split(','),k=norm(parts[0]),u=(parts[1]||'').trim().toUpperCase();
  const c=CID.find(x=>x.k===k&&(!u||x.u===u))||CID.find(x=>x.k.startsWith(k)&&(!u||x.u===u));
  if(!c){nst('Não achei essa cidade. Escreva assim: Patos, PB');return}
- NEAR.lat=c.lat;NEAR.lon=c.lon;NEAR.gps=false;NEAR.label=c.n+', '+c.u;$('#nCity').value=c.n+', '+c.u;nSave();loadNear()});
+ NEAR.pick=true;NEAR.ap=false;NEAR.lat=c.lat;NEAR.lon=c.lon;NEAR.gps=false;NEAR.label=c.n+', '+c.u;$('#nCity').value=c.n+', '+c.u;nSave();loadNear()});
 $('#nFuel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;NEAR.f=b.dataset.f;nSave();renderNear()});
 $('#nRad').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;NEAR.r=+b.dataset.r;nSave();loadNear()});
 function showTab(t){const near=t==='near';$('#pTrip').hidden=near;$('#pNear').hidden=!near;
@@ -1209,24 +1229,27 @@ $('#tabNear').addEventListener('click',()=>showTab('near'));
 
 // ---------- aviso para ativar a localização ----------
 async function geoState(){try{return(await navigator.permissions.query({name:'geolocation'})).state}catch(e){return'unknown'}}
+function geoAviso(t){$('#geoBan').hidden=false;$('#geoBan').classList.add('bad');$('#geoTxt').textContent=t;$('#geoBtn').textContent='Tentar de novo'}
 async function geoBanner(){
  const b=$('#geoBan');b.hidden=true;if(!navigator.geolocation)return;
  const st=await geoState();
- const show=(e)=>{b.hidden=false;b.classList.add('bad');$('#geoTxt').textContent=geoErr(e);$('#geoBtn').textContent='Tentar de novo'};
+ const show=e=>geoAviso(geoErr(e));
  if(st==='denied'){show({code:1});return}
  // só avisa se a localização falhar de verdade
  try{await usePos(await window.bpGetPos())}catch(e){show(e)}
 }
 async function usePos(p){
  $('#geoBan').hidden=true;
+ if(geoRuim(p))geoAviso('Sua localização veio aproximada, com erro de até '+Math.round(p.coords.accuracy/1000)+' km. Se a cidade estiver errada, digite a certa ou ligue a localização precisa.');
  if(window.bpHere&&!$('#orig').dataset.touched)window.bpHere(p,stt);
- NEAR.lat=p.coords.latitude;NEAR.lon=p.coords.longitude;NEAR.gps=true;const c=await nearCity(NEAR.lat,NEAR.lon);NEAR.label=c?'você ('+c.n+', '+c.u+')':'você';nSave();
+ if(NEAR.pick)return; // a pessoa já escolheu uma cidade
+ NEAR.lat=p.coords.latitude;NEAR.lon=p.coords.longitude;NEAR.gps=true;NEAR.ap=geoRuim(p);const c=await nearCity(NEAR.lat,NEAR.lon);NEAR.label=c?'você ('+c.n+', '+c.u+')':'você';nSave();
  if(!$('#pNear').hidden)loadNear();
 }
 $('#geoBtn').addEventListener('click',async()=>{const b=$('#geoBtn');b.disabled=true;$('#geoTxt').textContent='Pegando sua localização… se o celular perguntar, toque em Permitir.';
  try{await usePos(await window.bpGetPos())}catch(e){$('#geoTxt').textContent=geoErr(e);$('#geoBan').classList.add('bad')}finally{b.disabled=false}});
 geoBanner();
-try{navigator.permissions.query({name:'geolocation'}).then(p=>{p.onchange=()=>{geoBanner();if(p.state==='granted')window.bpGetPos().then(usePos).catch(()=>{})}})}catch(e){}
+try{navigator.permissions.query({name:'geolocation'}).then(p=>{p.onchange=()=>geoBanner()})}catch(e){}
 
 loadBrands();
 render();
@@ -1314,15 +1337,11 @@ const hav0=(a,b,c,d)=>{const t=Math.PI/180,x=Math.sin((c-a)*t/2)**2+Math.cos(a*t
 window.bpHere=async(p,stt)=>{
  const o=document.getElementById('orig');const lat=p.coords.latitude,lon=p.coords.longitude;
  if(stt)stt.textContent='Achando sua cidade…';
- try{let r=null;if(window.bpNearCity){const c=await window.bpNearCity(lat,lon).catch(()=>null);if(c&&hav0(lat,lon,c.lat,c.lon)<25)r={n:c.n,uf:c.u}}if(!r)r=await reverse(lat.toFixed(5),lon.toFixed(5)).catch(()=>null);if(r){o.value=r.n+', '+r.uf;Object.assign(o.dataset,{lat:lat.toFixed(6),lon:lon.toFixed(6),label:o.value,name:r.n,uf:r.uf});myUF=r.uf;try{localStorage.setItem('bp_uf',r.uf)}catch(e){}if(stt)stt.textContent='Saída: seu local exato pelo GPS, em '+r.n+', '+r.uf+'. Se quiser, troque.';autoTrace();return}}catch(e){}
+ try{let r=null;if(window.bpNearCity){const c=await window.bpNearCity(lat,lon).catch(()=>null);if(c&&hav0(lat,lon,c.lat,c.lon)<25)r={n:c.n,uf:c.u}}if(!r)r=await reverse(lat.toFixed(5),lon.toFixed(5)).catch(()=>null);if(r){o.value=r.n+', '+r.uf;const ap=window.bpGeoRuim&&window.bpGeoRuim(p);if(ap){for(const k of['lat','lon','label','name','uf'])delete o.dataset[k]}else Object.assign(o.dataset,{lat:lat.toFixed(6),lon:lon.toFixed(6),label:o.value,name:r.n,uf:r.uf});myUF=r.uf;try{localStorage.setItem('bp_uf',r.uf)}catch(e){}if(stt)stt.textContent=ap?'Localização aproximada: parece ser '+r.n+', '+r.uf+'. Se estiver errada, digite a cidade certa.':'Saída: seu local pelo GPS, em '+r.n+', '+r.uf+'. Se quiser, troque.';autoTrace();return}}catch(e){}
  o.value=lat.toFixed(5)+', '+lon.toFixed(5);if(stt)stt.textContent='Localização pronta. Agora o destino.';
 };
-if(navigator.geolocation){
- const st=document.getElementById('status');
- const go=()=>(window.bpGetPos?window.bpGetPos():Promise.reject()).then(p=>{if(document.getElementById('orig').dataset.touched)return;window.bpHere(p,st)}).catch(()=>{});
- let asked=false;try{asked=!!sessionStorage.getItem('bp_geo_asked')}catch(e){}
- const ask=()=>{if(asked)return;try{sessionStorage.setItem('bp_geo_asked','1')}catch(e){}go()};
- if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:'geolocation'}).then(s=>{if(s.state==='granted'){go();setTimeout(autoTrace,5000)}else{if(s.state==='prompt')ask();autoTrace()}}).catch(()=>{ask();autoTrace()});else{ask();autoTrace()}
+if(navigator.geolocation){ // quem pede a posição ao abrir é o geoBanner; aqui só traça a rota
+ if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:'geolocation'}).then(s=>{if(s.state==='granted')setTimeout(autoTrace,8000);else autoTrace()}).catch(autoTrace);else autoTrace();
 }
 if(!navigator.geolocation)autoTrace();
 })();
