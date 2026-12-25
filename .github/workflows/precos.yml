@@ -1,0 +1,34 @@
+name: Atualizar preços da ANP
+on:
+  schedule:
+    - cron: '23 21 * * *' # todo dia, 18h23 em Catolé do Rocha; só publica se tiver semana nova
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/precos.yml', '.github/scripts/precos.mjs']
+permissions:
+  contents: write
+  pages: write
+concurrency: precos
+jobs:
+  precos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: p
+        run: node .github/scripts/precos.mjs
+      - if: steps.p.outputs.nova == 'sim'
+        env:
+          MSG: ${{ steps.p.outputs.msg }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add precos-anp.json precos-postos.json
+          git commit -m "$MSG"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
