@@ -329,6 +329,10 @@ footer .author b{background:none;-webkit-background-clip:border-box;background-c
 .geob .go{grid-column:1/-1;min-height:48px;width:100%}
 .geob.bad{background:rgba(255,173,59,.08);border-color:rgba(255,173,59,.45)}
 .geob.bad svg{color:var(--gas)}
+.omsg{display:block;font-size:13.5px;font-weight:600;line-height:1.4;color:var(--mute)}
+.omsg[hidden]{display:none}.omsg.ok{color:var(--lime)}.omsg.bad{color:var(--gas)}
+.gps{min-width:104px}.gps.wait{opacity:.7}
+@media(min-width:641px){.trip{align-items:start}.trip .go{margin-top:27px}}
 /* abas */
 .tabs{position:sticky;top:56px;z-index:900;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 0 4px;background:var(--bg)}
 .tabs button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--s1);color:var(--mute);font-weight:700;font-size:15px}
@@ -388,7 +392,7 @@ footer .author b{background:none;-webkit-background-clip:border-box;background-c
 <section class="card">
 <div class="step"><span class="n">1</span>Para onde você vai?</div>
 <form class="trip" id="trip">
-<label>Saindo de<span class="inrow"><input id="orig" autocomplete="off" placeholder="Cidade, UF" value="Catolé do Rocha, PB"><button class="gps" id="gps" type="button">Estou aqui</button></span></label>
+<label>Saindo de<span class="inrow"><input id="orig" autocomplete="off" placeholder="Cidade, UF" value="Catolé do Rocha, PB"><button class="gps" id="gps" type="button">Estou aqui</button></span><span class="omsg" id="origMsg" role="status" hidden></span></label>
 <label>Indo para<input id="dest" autocomplete="off" placeholder="Cidade, UF" value="João Pessoa, PB"></label>
 <button class="go" id="go" type="submit">Traçar rota</button>
 </form>
@@ -1079,10 +1083,18 @@ $('#trip').addEventListener('submit',async e=>{
  }catch(err){stt.textContent=/fetch|network/i.test(err.message||'')?'Sem conexão com o serviço de rotas agora. Confira a internet e tente de novo.':'Não deu certo: '+(err.message||'tente de novo')+'.'}
  finally{btn.disabled=false;busy(false)}
 });
-$('#gps').addEventListener('click',()=>{
- if(!navigator.geolocation){stt.textContent='Este aparelho não informa a localização.';return}
- stt.textContent='Pegando sua localização…';
- window.bpGetPos().then(p=>window.bpHere(p,stt)).catch(e=>{stt.textContent=geoErr(e)});
+// resposta do "Estou aqui" fica embaixo do campo: as mensagens da rota não apagam
+const oMsg=(t,c)=>{const m=$('#origMsg');m.textContent=t;m.className='omsg '+(c||'');m.hidden=!t};
+for(const ev of['input','change'])$('#orig').addEventListener(ev,()=>oMsg(''));
+$('#origMsg').addEventListener('click',e=>e.preventDefault());
+$('#gps').addEventListener('click',async e=>{
+ e.preventDefault();const b=$('#gps'),o=$('#orig');if(b.disabled)return;
+ b.disabled=true;b.classList.add('wait');b.textContent='Procurando…';oMsg('Procurando você… se o celular perguntar, toque em Permitir.');
+ try{const p=await window.bpGetPos(true);delete o.dataset.touched;await window.bpHere(p,stt);
+  const er=Math.round(p.coords.accuracy),ap=geoRuim(p);$('#geoBan').hidden=true;
+  oMsg(ap?'Achei só aproximado: '+o.value+' (erro de até '+Math.round(er/1000)+' km). Se estiver errado, digite a cidade.':'✓ Você está em '+o.value+' (GPS, margem de '+(er<1000?er+' m':(er/1000).toFixed(1).replace('.',',')+' km')+')',ap?'bad':'ok');
+ }catch(err){oMsg(geoErr(err),'bad');$('#geoBan').hidden=true}
+ finally{b.disabled=false;b.classList.remove('wait');b.textContent='Estou aqui'}
 });
 $('#routes').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pickRoute(+b.dataset.r)});
 $('#levels').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.level=+b.dataset.v;save();render()});
@@ -1115,6 +1127,7 @@ const geoErr=e=>{
   if(andr)return 'A localização está bloqueada. Toque no ícone ao lado do endereço › Permissões › Localização › Permitir. Se já estiver permitida, libere também pro Chrome nas configurações do celular.'+cod;
   return 'A localização está bloqueada. Clique no ícone ao lado do endereço e permita a Localização. No Windows, veja também Configurações › Privacidade › Localização.'+cod;
  }
+ if(c===4)return 'O celular não respondeu ao pedido de localização. Toque em Permitir quando ele perguntar, ou libere no ícone ao lado do endereço, e tente de novo.'+cod;
  if(c===2)return (andr||ios?'O celular não achou sua posição. Ligue a Localização (GPS) e tente de novo, ou digite a cidade.':'O computador não achou sua posição. Digite a cidade.')+cod;
  return 'Demorou pra achar sua posição. Vá pra perto de uma janela e tente de novo, ou digite a cidade.'+cod;
 };
@@ -1125,10 +1138,11 @@ window.bpGeoErr=geoErr;
 window.bpNearCity=(a,b)=>nearCity(a,b);
 // pede a posição rápida e a do GPS juntas e fica com a mais precisa; pedidos simultâneos dividem a mesma busca
 let geoVoo=null;
-window.bpGetPos=()=>geoVoo||(geoVoo=new Promise((ok,no)=>{
+window.bpGetPos=novo=>{if(geoVoo&&!novo)return geoVoo;const v=new Promise((ok,no)=>{
  const g=navigator.geolocation;if(!g)return no({code:2});
  let best=null,fim=false,falhas=0,erro=null,w=null,t=null;
- const sai=f=>{if(fim)return;fim=true;clearTimeout(t);if(w!=null)g.clearWatch(w);f()};
+ const lim=setTimeout(()=>sai(()=>best?ok(best):no({code:4})),35000);
+ const sai=f=>{if(fim)return;fim=true;clearTimeout(t);clearTimeout(lim);if(w!=null)g.clearWatch(w);f()};
  const veio=p=>{if(fim)return;if(!best||p.coords.accuracy<best.coords.accuracy)best=p;
   if(best.coords.accuracy<=100)return sai(()=>ok(best));
   if(!t)t=setTimeout(()=>sai(()=>ok(best)),geoRuim(best)?10000:4000)};
@@ -1137,7 +1151,7 @@ window.bpGetPos=()=>geoVoo||(geoVoo=new Promise((ok,no)=>{
  w=g.watchPosition(veio,e=>{if(e.code!==1&&caiu)return;caiu=true;falhou(e)},{enableHighAccuracy:true,timeout:25000,maximumAge:0});
  if(fim)g.clearWatch(w);
  g.getCurrentPosition(veio,falhou,{enableHighAccuracy:false,timeout:15000,maximumAge:60000});
-}).finally(()=>{geoVoo=null}));
+});geoVoo=v;const fimV=()=>{if(geoVoo===v)geoVoo=null};v.then(fimV,fimV);return v};
 
 // ---------- postos perto de mim ----------
 let NM=null,nLay=null;const NEAR={lat:null,lon:null,label:'',r:10,f:'g',list:[],gps:false};
@@ -1203,9 +1217,9 @@ function renderNear(){
  L.marker([NEAR.lat,NEAR.lon],{icon:L.divIcon({className:'',html:'<div class="pulse a"></div>',iconSize:[0,0]}),zIndexOffset:6000}).bindTooltip(NEAR.gps?'Você está aqui':NEAR.label).addTo(nLay);
  NM.fitBounds(L.latLng(NEAR.lat,NEAR.lon).toBounds(NEAR.r*2000),{padding:[10,10]});
 }
-async function nearByGps(){
+async function nearByGps(ev){
  const b=$('#nGps');b.disabled=true;NEAR.pick=false;nst('Pegando sua localização…');
- try{const p=await window.bpGetPos();if(NEAR.pick)return;NEAR.lat=p.coords.latitude;NEAR.lon=p.coords.longitude;NEAR.gps=true;
+ try{const p=await window.bpGetPos(!!(ev&&ev.isTrusted));if(NEAR.pick)return;NEAR.lat=p.coords.latitude;NEAR.lon=p.coords.longitude;NEAR.gps=true;
   const c=await nearCity(NEAR.lat,NEAR.lon);NEAR.ap=geoRuim(p);NEAR.label=c?'você ('+c.n+', '+c.u+')':'você';nSave();await loadNear();if(!NEAR.ap)$('#geoBan').hidden=true}
  catch(e){if(NEAR.pick)return;geoAviso(geoErr(e));nst('Sem a sua localização, digite a cidade acima.')}
  finally{b.disabled=false}
@@ -1247,7 +1261,7 @@ async function usePos(p){
  if(!$('#pNear').hidden)loadNear();
 }
 $('#geoBtn').addEventListener('click',async()=>{const b=$('#geoBtn');b.disabled=true;$('#geoTxt').textContent='Pegando sua localização… se o celular perguntar, toque em Permitir.';
- try{await usePos(await window.bpGetPos())}catch(e){$('#geoTxt').textContent=geoErr(e);$('#geoBan').classList.add('bad')}finally{b.disabled=false}});
+ try{await usePos(await window.bpGetPos(true))}catch(e){$('#geoTxt').textContent=geoErr(e);$('#geoBan').classList.add('bad')}finally{b.disabled=false}});
 geoBanner();
 try{navigator.permissions.query({name:'geolocation'}).then(p=>{p.onchange=()=>geoBanner()})}catch(e){}
 
@@ -1329,7 +1343,7 @@ if(tripF)tripF.addEventListener('submit',()=>{lastKey=keyNow()},true);
 if(goBtn)new MutationObserver(()=>{if(!goBtn.disabled&&pending){pending=false;setTimeout(autoTrace,50)}}).observe(goBtn,{attributes:true,attributeFilter:['disabled']});
 const valid=v=>{const m=String(v).match(/^(.*),\s*([A-Za-z]{2})\s*$/);if(!m)return false;if(!DATA)return true;const k=norm(m[1]),u=m[2].toUpperCase();return DATA.c.some(x=>x.k===k&&x.u===u)};
 async function reverse(lat,lon){
- const j=await (await fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=pt-BR&lat='+lat+'&lon='+lon)).json();
+ const j=await (await fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=pt-BR&lat='+lat+'&lon='+lon,{signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined})).json();
  const a=j.address||{};const n=a.city||a.town||a.village||a.municipality||'';const iso=a['ISO3166-2-lvl4']||'';const uf=iso.startsWith('BR-')?iso.slice(3):'';
  return n&&uf?{n,uf}:null;
 }
