@@ -807,7 +807,7 @@ $('#cheap').addEventListener('click',e=>{const b=e.target.closest('[data-go]');i
 function drawMap(){
  layer.clearLayers();if(!routes.length){labelLayer.clearLayers();return}
  const rt=routes[sel],key=A.lat+','+B.lat+','+sel,fresh=key!==drawnKey,fk=A.lat+','+A.lon+','+B.lat+','+B.lon+','+routes.length;
- if(fk!==fitKey){map.fitBounds(L.latLngBounds([].concat(...routes.map(r=>r.pts))),{paddingTopLeft:[34,90],paddingBottomRight:[72,85]});fitKey=fk}
+ if(fk!==fitKey){map.fitBounds(L.latLngBounds([].concat(...routes.map(r=>r.pts))),{paddingTopLeft:[66,90],paddingBottomRight:[72,85]});fitKey=fk}
  if(fresh)drawnKey=key;
  routes.forEach((r,i)=>{if(i===sel)return;L.polyline(r.pts,{color:'#8a9bb2',weight:6,opacity:.75,dashArray:'1 10',lineCap:'round'}).addTo(layer);L.polyline(r.pts,{color:'#8a9bb2',weight:4,opacity:.55}).addTo(layer);
   L.polyline(r.pts,{color:'#000',weight:26,opacity:.001}).on('click',()=>pickRoute(i)).addTo(layer)});
