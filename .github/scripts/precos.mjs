@@ -3,21 +3,32 @@ import fs from 'node:fs';
 const ORIGEM='https://www.gov.br',APP='https://gstfv.github.io/BP-FUEL/';
 const real=globalThis.fetch;
 const UA={'User-Agent':'Mozilla/5.0 (compatible; BP-FUEL; +https://github.com/GSTFV/BP-FUEL)','Accept-Language':'pt-BR,pt;q=0.9'};
+// ANP fora do ar é comum e passa sozinho: tenta por uns 7 minutos antes de desistir desta rodada
+const TENTATIVAS=+process.env.TENTATIVAS||8,DIAS_ALERTA=15;
+class ForaDoAr extends Error{}
 globalThis.fetch=async u=>{
  u=String(u);
  if(u.startsWith(APP))return new Response(fs.readFileSync(u.slice(APP.length)));
  u=new URL(u,ORIGEM).href;let ult;
- for(let i=0;i<4;i++){
+ for(let i=0;i<TENTATIVAS;i++){
   try{const r=await real(u,{headers:UA,signal:AbortSignal.timeout(60000)});console.log(r.status,u);if(r.ok||r.status===404)return r;ult=new Error('HTTP '+r.status+' em '+u)}
   catch(e){ult=e;console.log('falhou',u,e.cause?.code||e.message)}
-  await new Promise(s=>setTimeout(s,5000*(i+1)));
+  if(i<TENTATIVAS-1)await new Promise(s=>setTimeout(s,15000*(i+1)));
  }
- throw ult;
+ throw new ForaDoAr(ult.cause?.code||ult.message);
 };
 globalThis.DOMParser=class{parseFromString(h){const l=[...h.matchAll(/<a\b[^>]*?\bhref="([^"]+)"/gi)].map(m=>m[1].replace(/&amp;/g,'&'));return{querySelectorAll:()=>l.map(x=>({getAttribute:()=>x}))}}};
 const ler=f=>JSON.parse(fs.readFileSync(f,'utf8'));
 const f=new Function('return ('+fs.readFileSync('atualizar-precos.js','utf8')+')')();
-const{anp,pp,info}=await f();console.log(JSON.stringify(info));
+let res;
+try{res=await f()}catch(e){
+ if(!(e instanceof ForaDoAr))throw e; // planilha mudou ou outro defeito: falha e avisa
+ const fim=ler('precos-postos.json').semana[1],dias=Math.floor((Date.now()-Date.parse(fim))/864e5);
+ const msg='Site da ANP fora do ar ('+e.message+'). No ar: semana até '+fim+', '+dias+' dias atrás.';
+ if(dias>DIAS_ALERTA){console.log('::error::'+msg+' Preços velhos demais, precisa olhar.');process.exit(1)}
+ console.log('::warning::'+msg+' Tenta de novo na próxima rodada.');process.exit(0);
+}
+const{anp,pp,info}=res;console.log(JSON.stringify(info));
 const saida=t=>process.env.GITHUB_OUTPUT&&fs.appendFileSync(process.env.GITHUB_OUTPUT,t+'\n');
 const velhaA=ler('precos-anp.json').semana,velhaP=ler('precos-postos.json').semana;
 // trava: nunca publica dado incompleto ou absurdo

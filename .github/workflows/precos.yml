@@ -1,7 +1,9 @@
 name: Atualizar preços da ANP
 on:
   schedule:
-    - cron: '23 21 * * *' # todo dia, 18h23 em Catolé do Rocha; só publica se tiver semana nova
+    # duas vezes por dia, a partir de 9h23 e 18h23 em Catolé do Rocha (o GitHub costuma atrasar); só publica se tiver semana nova
+    - cron: '23 12 * * *'
+    - cron: '23 21 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -13,10 +15,10 @@ concurrency: precos
 jobs:
   precos:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - id: p
         run: node .github/scripts/precos.mjs
